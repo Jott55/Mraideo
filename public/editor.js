@@ -3,24 +3,24 @@ const display = document.getElementById("jscode-display")
 const editor = document.getElementById("jscode-editor")
 const foldersDiv = document.querySelectorAll(".folders")
 const codeContainer = document.querySelectorAll(".code-block")
+let currentButtonFile = null
 let currentFile = null
 
-
 function handleFolderButton(button) {
-    if (currentFile === button) {
+    if (currentButtonFile === button) {
         console.log("current file")
         return
     }
 
-    if (currentFile) {
-        currentFile.classList.remove("folder-current")
+    if (currentButtonFile) {
+        currentButtonFile.classList.remove("folder-current")
     } else {
         codeContainer.forEach(block => {
             block.classList.remove("none")
         })
     }
 
-    currentFile = button
+    currentButtonFile = button
     button.classList.add("folder-current")
     getCode(button.value)
 }
@@ -45,22 +45,26 @@ async function getCode(file) {
     const text = await data.text()
     editor.value = text
     display.innerHTML = parseTextToHtml(text)
+    display.scrollTop = editor.scrollTop
+    display.scrollLeft = editor.scrollLeft
+    currentFile = file
+    localStorage.setItem("current_file", file)
 }
 
 async function saveCode() {
     const code_text = editor.value
-    if (!code_text) return
-
+    if (!code_text || !currentFile) return
     await fetch("/save", {
         method: "POST",
         headers: {
             "Content-Type": "application/json"
         },
         body: JSON.stringify({
-            file: "route.js",
+            file: currentFile,
             text: code_text
         })
     })
+    window.location.reload();
 }
 
 let _ThisWordIsFunction = false;
@@ -114,11 +118,10 @@ function parseWords(word) {
     if (word === "var") return createToken("var", word)
     
     if (word === "function") { _ThisWordIsFunction = true; return createToken("void", word) }
-    if (word === "async") return createToken("void", word)
+    if (word === "async" || word === "null") return createToken("void", word)
     if (_ThisWordIsFunction) {_ThisWordIsFunction = false; return createToken("sig", word)}
     if (word === "return") return createToken("ret", word)
     if (word === "if" || word === "else") return createToken("cond", word)
-
 
     return createToken("word", word)
 }
@@ -199,9 +202,14 @@ editor.onscroll = () => {
     display.scrollLeft = editor.scrollLeft
 }
 
+
 function main() {
     getFolders()
-    getCode("./editor.css")
+    currentFile = localStorage.getItem("current_file")
+    if (currentFile) {
+        getCode(currentFile)
+    }
+
 }
 
 main()
