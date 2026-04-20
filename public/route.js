@@ -22,8 +22,6 @@ app.post("/save", (req, res) => {
         file: sanitizePath(req.body.file),
         text: req.body.text,
     }
-    console.log(obj)
-
 
     fs.writeFile(`./public/${obj.file}`, obj.text, () => {
         console.log("File saved!")
