@@ -11,7 +11,7 @@ function handleFolderButton(button) {
         console.log("current file")
         return
     }
-    
+
     if (currentFile) {
         currentFile.classList.remove("folder-current")
     } else {
@@ -19,14 +19,14 @@ function handleFolderButton(button) {
             block.classList.remove("none")
         })
     }
-    
+
     currentFile = button
     button.classList.add("folder-current")
     getCode(button.value)
-} 
+}
 
 function createButtons(array) {
-    return array.map(item => 
+    return array.map(item =>
         `<button class="folder" value="${item}" onclick="handleFolderButton(this)">${item}</button>`
     )
 }
@@ -34,14 +34,14 @@ function createButtons(array) {
 async function getFolders() {
     const folders_array = JSON.parse(await (await fetch("/folders")).text())
     const buttons = createButtons(folders_array).join(' ')
-    
+
     foldersDiv.forEach(folder => {
         folder.innerHTML = buttons
     })
 }
 
 async function getCode(file) {
-    const data = await fetch('/'+file)
+    const data = await fetch('/' + file)
     const text = await data.text()
     editor.value = text
     display.innerHTML = parseTextToHtml(text)
@@ -63,18 +63,24 @@ async function saveCode() {
     })
 }
 
+let _ThisWordIsFunction = false;
 
 function createToken(kind, word) {
     return {
-        kind: kind, // word: any, symbol: any non word, lt: <, gt: >, string: ".*"
+        kind: kind, // word: any | trash: no meaning | lt: < | gt: > | string: ", ', ` | var: const, let, var
         word: word
     }
 }
 function checkCharKind(ch) {
     if (ch === '<') return "lt"
     if (ch === '>') return "gt"
-    if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '.' || ch === ',' || ch === '=') return "symbol"
-    if (ch === '"') return "string"
+    if (ch === ' ' || ch === '\n' || ch === '\r') return "trash"
+    if (ch === ',' || ch === '=' || ch === '.') return "symbol"
+    if (ch === '"' || ch === '\'' || ch === '`') return "string"
+    if (ch === '(' ) return "parenthesis"
+    if (ch === ')')  return "parenthesis"
+    if (ch === '{' || ch === '}') return "curlys"
+    if (ch === '[' || ch === ']') return "brats"
     return null
 }
 function checkCharToken(ch) { // return token
@@ -83,7 +89,7 @@ function checkCharToken(ch) { // return token
         return {
             kind: kind,
             word: ch
-        } 
+        }
     }
 
     return null
@@ -93,30 +99,32 @@ function isStringChar(ch) {
     switch (ch) {
         case '"':
         case '\n':
-            return false 
+            return false
 
     }
     return true
 }
 
-function parseString(text, index) { // returns word, index in end of word
-    let i = index+1
-    if (i >= text.length) return null
 
-    let word = "\""
-    let ch = text.charAt(i)
+
+
+function parseWords(word) {
+    if (word === "const") return createToken("var", word)
+    if (word === "let") return createToken("var", word)
+    if (word === "var") return createToken("var", word)
     
-    while(i < text.length && isStringChar(ch)) {
-        word += ch
+    if (word === "function") { _ThisWordIsFunction = true; return createToken("void", word) }
+    if (word === "async") return createToken("void", word)
+    if (_ThisWordIsFunction) {_ThisWordIsFunction = false; return createToken("sig", word)}
+    if (word === "return") return createToken("ret", word)
+    if (word === "if" || word === "else") return createToken("cond", word)
 
-        i++
-        ch = text.charAt(i)
-    }
-    if (ch === '"') {
-        word += ch
-    }
-    console.log(word)
-    return {word, i} 
+
+    return createToken("word", word)
+}
+
+function createSpanColor(name, word) {
+    return `<span class="${name}">${word}</span>`
 }
 
 function parseTextToHtml(text) {
@@ -127,25 +135,14 @@ function parseTextToHtml(text) {
 
         let charToken = checkCharToken(ch)
         if (charToken) {
-            switch (charToken.kind) 
-            {
-            case "string":
-                const pString = parseString(text, i)
-                charToken.word = pString.word
-                i = pString.i
-                tokens.push(charToken)
-                break;
-            default:
-                if (word.length > 0) {
-                    tokens.push(createToken("word", word))
-                    word = ""
-                }
-                tokens.push(charToken)
-                break
+            if (word.length > 0) {
+                const wToken = parseWords(word)
+                tokens.push(wToken)
+                word = ''
             }
-
+            tokens.push(charToken)
             continue
-        } 
+        }
 
         word += ch
     }
@@ -155,12 +152,32 @@ function parseTextToHtml(text) {
     const html = tokens.map(token => {
         switch (token.kind) {
             case "lt":
-                return "&lt;"
+                return createSpanColor("red" ,"&lt;")
             case "gt":
-                return "&gt;"
+                return createSpanColor("red", "&gt;")
+            case "parenthesis":
+                return createSpanColor("red", token.word)
+            case "curlys":
+                return createSpanColor("green", token.word)
+            case "brats":
+                return createSpanColor("blue", token.word)
             case "string":
-                return `<span class="red">${token.word}</span>`
+                return createSpanColor("red", token.word)
+            case "var":
+                return createSpanColor("blue", token.word)
+            case "void":
+                return createSpanColor("green", token.word)
+            case "sig":
+                return createSpanColor("blue", token.word)
+            case "cond":
+                return createSpanColor("purple", token.word)
             case "symbol":
+                return createSpanColor("red", token.word)
+            case "method":
+                return createSpanColor("yellow", token.word)
+            case "ret":
+                return createSpanColor("purple", token.word)
+            case "trash":
             case "word":
             default:
                 return token.word

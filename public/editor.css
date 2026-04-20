@@ -60,19 +60,20 @@ body {
     border: 0;
     white-space: pre;
     font-size: 2rem;
-    font-family: serif;
+    font-family: monospace;
 }
 
 #jscode-display {
     z-index: 1;
     overflow: hidden;
+    color: #EEE;
 }
 
 
 #jscode-editor {
     background-color: #424242;
     color: white;
-    opacity: 0.7;
+    opacity: 0.5;
     z-index: 2;
 }
 
@@ -103,4 +104,18 @@ body {
 
 .red {
     color: #F55
+}
+.blue {
+    color: #2222ff
+}
+.green {
+    color: #88ff00;
+}
+
+.purple {
+    color: #CC2288
+}
+
+.yellow {
+    color: #DDAA11
 }
