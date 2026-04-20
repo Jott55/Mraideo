@@ -45,13 +45,15 @@ async function getCode(file) {
     const text = await data.text()
     editor.value = text
     display.innerHTML = parseTextToHtml(text)
+    display.scrollTop = editor.scrollTop
+    display.scrollLeft = editor.scrollLeft
     currentFile = file
+    localStorage.setItem("current_file", file)
 }
 
 async function saveCode() {
     const code_text = editor.value
-    if (!code_text) return
-
+    if (!code_text || !currentFile) return
     await fetch("/save", {
         method: "POST",
         headers: {
@@ -62,8 +64,10 @@ async function saveCode() {
             text: code_text
         })
     })
+    window.location.reload();
 }
 
+let _ThisWordIsFunction = false;
 
 const _tokens = [];
 let _word = ""
@@ -71,17 +75,20 @@ let _word = ""
 
 function createToken(kind, word) {
     return {
-        kind: kind, // word: any, symbol: any non word, lt: <, gt: >, string: ".*"
+        kind: kind, // word: any | trash: no meaning | lt: < | gt: > | string: ", ', ` | var: const, let, var
         word: word
     }
 }
 function checkCharKind(ch) {
     if (ch === '<') return "lt"
     if (ch === '>') return "gt"
-    if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '.' || ch === ',' || ch === '=') return "symbol"
-    // if (ch === '"') return "string-red"
-    // if (ch === '\'') return "string-green"
-    // if (ch === '\`') return "string-blue"
+    if (ch === ' ' || ch === '\n' || ch === '\r') return "trash"
+    if (ch === ',' || ch === '=' || ch === '.') return "symbol"
+    if (ch === '"' || ch === '\'' || ch === '`') return "string"
+    if (ch === '(' ) return "parenthesis"
+    if (ch === ')')  return "parenthesis"
+    if (ch === '{' || ch === '}') return "curlys"
+    if (ch === '[' || ch === ']') return "brats"
     return null
 }
 function checkCharToken(ch) { // return token
@@ -96,70 +103,35 @@ function checkCharToken(ch) { // return token
     return null
 }
 
+function isStringChar(ch) {
+    switch (ch) {
+        case '"':
+        case '\n':
+            return false
 
-function parseString(text, index, char_symbol) { // returns word, index in end of word
-    let i = index + 1
-    if (i >= text.length) return null
-    let _word = char_symbol
-    let ch = text.charAt(i)
-    let ignore = 0;
-    while (i < text.length && (ch !== char_symbol)) {
-        parseSpecialTokens(token)
-
-        if (ch === '\\' && i + 1 < text.length) {
-            i++;
-            ch = text.charAt(i)
-            _word += ch
-        }
-
-        i++
-        ch = text.charAt(i)
     }
-
-    if (ch === char_symbol) {
-        _word += ch
-    } else {
-        let first = 0;
-        while (_word.charAt(first) !== '\n' && first < _word.length) first++;
-        const ind = index + first - 1 // removing all the added chars
-        _word = _word.substring(0, first)
-        return { word: _word, i: ind }
-    }
-    console.log(_word)
-
-    return { word: _word, i }
+    return true
 }
 
 
-function parseSpecialTokens(token) {
-    if (token) {
-        switch (charToken.kind) {
-            case "string-red":
-            case "string-green":
-            case "string-blue":
-                {
-                    if (_word.length > 0) {
-                        _tokens.push(createToken("word", _word))
-                        _word = ""
-                    }
-                    const pString = parseString(text, i, charToken.word)
-                    charToken.word = pString.word
-                    i = pString.i
-                    _tokens.push(charToken)
-                }
-                break;
-            default:
-                if (_word.length > 0) {
-                    _tokens.push(createToken("word", _word))
-                    _word = ""
-                }
-                _tokens.push(charToken)
-                break
-        }
 
-        return
-    }
-    _word += ch
+
+function parseWords(word) {
+    if (word === "const") return createToken("var", word)
+    if (word === "let") return createToken("var", word)
+    if (word === "var") return createToken("var", word)
+    
+    if (word === "function") { _ThisWordIsFunction = true; return createToken("void", word) }
+    if (word === "async" || word === "null") return createToken("void", word)
+    if (_ThisWordIsFunction) {_ThisWordIsFunction = false; return createToken("sig", word)}
+    if (word === "return") return createToken("ret", word)
+    if (word === "if" || word === "else") return createToken("cond", word)
+
+    return createToken("word", word)
+}
+
+function createSpanColor(name, word) {
+    return `<span class="${name}">${word}</span>`
 }
 
 function parseTextToHtml(text) {
@@ -167,34 +139,17 @@ function parseTextToHtml(text) {
         const ch = text.charAt(i)
 
         let charToken = checkCharToken(ch)
-        parseSpecialTokens(charToken)
-        // if (charToken) {
-        //     switch (charToken.kind) {
-        //         case "string-red":
-        //         case "string-green":
-        //         case "string-blue":
-        //             {
-        //                 if (word.length > 0) {
-        //                     _tokens.push(createToken("word", word))
-        //                     word = ""
-        //                 }
-        //                 const pString = parseString(text, i, charToken.word)
-        //                 charToken.word = pString.word
-        //                 i = pString.i
-        //                 _tokens.push(charToken)
-        //             }
-        //             break;
-        //         default:
-        //             if (word.length > 0) {
-        //                 _tokens.push(createToken("word", word))
-        //                 word = ""
-        //             }
-        //             _tokens.push(charToken)
-        //             break
-        //     }
+        if (charToken) {
+            if (word.length > 0) {
+                const wToken = parseWords(word)
+                tokens.push(wToken)
+                word = ''
+            }
+            tokens.push(charToken)
+            continue
+        }
 
-        //     continue
-        // }
+        word += ch
     }
     _tokens.push(createToken("word", _word))
     _word = ""
@@ -202,19 +157,32 @@ function parseTextToHtml(text) {
     const html = _tokens.map(token => {
         switch (token.kind) {
             case "lt":
-                return "&lt;"
+                return createSpanColor("red" ,"&lt;")
             case "gt":
-                return "&gt;"
-
-            case "string-red":
-                return `<span class="red">${token.word}</span>`
-
-            case "string-green":
-                return `<span class="green">${token.word}</span>`
-
-            case "string-blue":
-                return `<span class="blue">${token.word}</span>`
+                return createSpanColor("red", "&gt;")
+            case "parenthesis":
+                return createSpanColor("red", token.word)
+            case "curlys":
+                return createSpanColor("green", token.word)
+            case "brats":
+                return createSpanColor("blue", token.word)
+            case "string":
+                return createSpanColor("red", token.word)
+            case "var":
+                return createSpanColor("blue", token.word)
+            case "void":
+                return createSpanColor("green", token.word)
+            case "sig":
+                return createSpanColor("blue", token.word)
+            case "cond":
+                return createSpanColor("purple", token.word)
             case "symbol":
+                return createSpanColor("red", token.word)
+            case "method":
+                return createSpanColor("yellow", token.word)
+            case "ret":
+                return createSpanColor("purple", token.word)
+            case "trash":
             case "word":
             default:
                 return token.word
@@ -236,9 +204,14 @@ editor.onscroll = () => {
     display.scrollLeft = editor.scrollLeft
 }
 
+
 function main() {
     getFolders()
-    getCode("./editor.css")
+    currentFile = localStorage.getItem("current_file")
+    if (currentFile) {
+        getCode(currentFile)
+    }
+
 }
 
 main()

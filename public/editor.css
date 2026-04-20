@@ -60,19 +60,24 @@ body {
     border: 0;
     white-space: pre;
     font-size: 2rem;
-    font-family: serif;
+    font-family: monospace;
 }
 
 #jscode-display {
     z-index: 1;
     overflow: hidden;
+    color: #EEE;
 }
 
 
 #jscode-editor {
     background-color: #424242;
     color: white;
+<<<<<<< HEAD
     opacity: 0.2;
+=======
+    opacity: 0.5;
+>>>>>>> stable
     z-index: 2;
 }
 
@@ -102,6 +107,7 @@ body {
 }
 
 .red {
+<<<<<<< HEAD
     color: #F55;
 }
 
@@ -112,3 +118,21 @@ body {
 .blue {
     color: blue;
 }
+=======
+    color: #F55
+}
+.blue {
+    color: #2222ff
+}
+.green {
+    color: #00FF00;
+}
+
+.purple {
+    color: #CC2288
+}
+
+.yellow {
+    color: #DDAA22
+}
+>>>>>>> stable
